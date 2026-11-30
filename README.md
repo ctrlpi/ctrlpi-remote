@@ -1,6 +1,6 @@
 # ctrlPi Remote
 
-[![Version 0.9.51](https://img.shields.io/badge/version-0.9.51-blue.svg)](https://github.com/ctrlpi/ctrlpi-remote/tags)
+[![Version 0.9.52](https://img.shields.io/badge/version-0.9.52-blue.svg)](https://github.com/ctrlpi/ctrlpi-remote/tags)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-blue.svg)](https://nodejs.org/)
 [![Protocol: MCP](https://img.shields.io/badge/protocol-MCP-006400.svg)](#how-it-works)
 [![License: MIT](https://img.shields.io/badge/license-MIT-188038.svg)](https://github.com/ctrlpi/ctrlpi-remote/blob/main/LICENSE)
@@ -23,7 +23,8 @@ Use `ctrlpi-mcp`, `pico-bay` and `pi-bay` running on a Raspberry Pi (or any othe
 
 ## Requirements
 
-- Node.js 20 or newer on the desktop.
+- Node.js 20 or newer.
+- macOS, Windows, Linux or Raspberry Pi OS.
 - On the Pi: any of `ctrlpi-mcp`, `pico-bay` and `pi-bay`, 0.9.50 or newer, with its HTTP MCP on:
   - `npx ctrlpi-mcp --mcp http` (port 8315)
   - `npx pico-bay` (port 7426)
@@ -33,7 +34,13 @@ Use `ctrlpi-mcp`, `pico-bay` and `pi-bay` running on a Raspberry Pi (or any othe
 
 ## Install
 
-With the ctrlPi plugins: in Claude Desktop, open Plugins, choose Add > Add marketplace, enter `ctrlpi/claude-plugins`, and install `ctrlpi-remote`.
+In Claude Desktop, open **Plugins** in the sidebar, choose **Add > Add marketplace** and enter:
+
+```
+ctrlpi/claude-plugins
+```
+
+The marketplace appears as `ctrlpi`; install `ctrlpi-remote` from it.
 
 By hand, in any MCP client's config:
 
@@ -42,7 +49,7 @@ By hand, in any MCP client's config:
   "mcpServers": {
     "ctrlpi-remote": {
       "command": "npx",
-      "args": ["-y", "ctrlpi-remote@0.9.51"]
+      "args": ["-y", "ctrlpi-remote@0.9.52"]
     }
   }
 }

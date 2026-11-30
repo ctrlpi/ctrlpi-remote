@@ -626,7 +626,7 @@ describe('opening a remote UI here', () => {
 
 // The real servers, when the workspace has them next to this project.
 describe('against the real servers', () => {
-  const mcpServer = path.join(WORKSPACE, 'ctrlpi-mcp', 'server.js');
+  const mcpServer = path.join(WORKSPACE, 'ctrlpi-mcp', 'ctrlpi-mcp.js');
   test('ctrlpi-mcp --mcp http', { skip: !fs.existsSync(mcpServer) && 'ctrlpi-mcp is not next to this project' }, async () => {
     const port = await deadPort();
     const mcpDir = newConfigDir();
@@ -641,7 +641,7 @@ describe('against the real servers', () => {
       await r.request(initialize(1));
       const tools = await listTools(r, 2);
       assert.ok(tools.find(t => t.name === 'mcp_agents_list'));
-      assert.equal(tools.length, 18 + BUILTIN.length, 'every ctrlpi-mcp tool has the mcp_ prefix');
+      assert.equal(tools.length, 20 + BUILTIN.length, 'every ctrlpi-mcp tool has the mcp_ prefix');
       const own = JSON.parse(fs.readFileSync(path.join(mcpDir, 'mcp-config.json'), 'utf8'));
       assert.equal(own.mcp.api_key, readConfig(dir)['ctrlpi-mcp'][0].api_key);
       await r.close();
@@ -652,7 +652,7 @@ describe('against the real servers', () => {
   // tools/list: nothing that would open a board's serial port or an SSH connection.
   const bays = [
     { target: 'pico-bay', file: path.join(WORKSPACE, 'pico-bay', 'pico-bay.js'), start: m => m.createServer({ logDevices: false, logErrors: false, mcpOnly: true }) },
-    { target: 'pi-bay', file: path.join(WORKSPACE, 'pi-bay', 'server.js'), start: m => { m.setMcpHttp(true); return m.server; } },
+    { target: 'pi-bay', file: path.join(WORKSPACE, 'pi-bay', 'pi-bay.js'), start: m => { m.setMcpHttp(true); return m.server; } },
   ];
   for (const bay of bays) {
     test(bay.target + ' HTTP MCP', { skip: !fs.existsSync(bay.file) && bay.target + ' is not next to this project' }, async () => {
