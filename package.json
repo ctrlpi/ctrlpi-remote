@@ -1,7 +1,8 @@
 {
   "name": "ctrlpi-remote",
-  "version": "0.9.52",
+  "version": "0.9.53",
   "description": "A stdio MCP server that forwards to the ctrlpi-mcp, pico-bay and pi-bay servers running in HTTP mode on other machines, such as a Raspberry Pi on your LAN. Finds them, claims each key, and talks to each with that key only.",
+  "mcpName": "io.github.ctrlpi/ctrlpi-remote",
   "main": "ctrlpi-remote.js",
   "files": [
     "ctrlpi-remote.js"

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ctrlpi/ctrlpi-remote",
+  "description": "MCP proxy to the ctrlpi-mcp, pico-bay and pi-bay servers on a Raspberry Pi or another LAN machine.",
+  "websiteUrl": "https://ctrlpi.com",
+  "repository": {
+    "url": "https://github.com/ctrlpi/ctrlpi-remote",
+    "source": "github"
+  },
+  "version": "0.9.53",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "ctrlpi-remote",
+      "version": "0.9.53",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

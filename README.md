@@ -1,6 +1,6 @@
 # ctrlPi Remote
 
-[![Version 0.9.52](https://img.shields.io/badge/version-0.9.52-blue.svg)](https://github.com/ctrlpi/ctrlpi-remote/tags)
+[![Version 0.9.53](https://img.shields.io/badge/version-0.9.53-blue.svg)](https://github.com/ctrlpi/ctrlpi-remote/tags)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-blue.svg)](https://nodejs.org/)
 [![Protocol: MCP](https://img.shields.io/badge/protocol-MCP-006400.svg)](#how-it-works)
 [![License: MIT](https://img.shields.io/badge/license-MIT-188038.svg)](https://github.com/ctrlpi/ctrlpi-remote/blob/main/LICENSE)
@@ -49,7 +49,7 @@ By hand, in any MCP client's config:
   "mcpServers": {
     "ctrlpi-remote": {
       "command": "npx",
-      "args": ["-y", "ctrlpi-remote@0.9.52"]
+      "args": ["-y", "ctrlpi-remote@0.9.53"]
     }
   }
 }

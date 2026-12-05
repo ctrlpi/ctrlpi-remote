@@ -194,8 +194,8 @@ describe('command line', () => {
 
   test('--config takes a folder or the .json file itself', () => {
     const { resolveConfigFile } = require('../ctrlpi-remote.js');
-    assert.equal(resolveConfigFile('/x/y'), '/x/y/remote-config.json');
-    assert.equal(resolveConfigFile('/x/mine.json'), '/x/mine.json');
+    assert.equal(resolveConfigFile('/x/y'), path.resolve('/x/y/remote-config.json'));
+    assert.equal(resolveConfigFile('/x/mine.json'), path.resolve('/x/mine.json'));
     assert.equal(resolveConfigFile(null), path.join(os.homedir(), '.ctrlpi', 'remote-config.json'));
   });
 
