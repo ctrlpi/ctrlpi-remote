@@ -7,12 +7,12 @@
     "url": "https://github.com/ctrlpi/ctrlpi-remote",
     "source": "github"
   },
-  "version": "0.9.53",
+  "version": "0.9.71",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "ctrlpi-remote",
-      "version": "0.9.53",
+      "version": "0.9.71",
       "transport": {
         "type": "stdio"
       }

@@ -28,6 +28,8 @@ const DEFAULT_KEY = 'your-mcp-key';
 const MODERN_PROTOCOL = '2026-07-28';
 const HELLO_TIMEOUT_MS = Number(process.env.CTRLPI_REMOTE_HELLO_TIMEOUT_MS) || 1500;
 const CONNECT_TIMEOUT_MS = 5000;
+// While a call runs, the server is asked GET /hello this often; two misses in a row end the call.
+const WATCH_MS = Number(process.env.CTRLPI_REMOTE_WATCH_MS) || 30000;
 const SWEEP_PARALLEL = 48;
 const LEGACY_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -128,22 +130,26 @@ function newKey() { return crypto.randomBytes(18).toString('base64url'); }
 
 // ── HTTP ────────────────────────────────────────────────────────────────────
 // One request. `connectTimeout` bounds the connection only, never the answer: tool calls
-// (pi-bay commands, pico-bay firmware installs) can take minutes. `timeout` bounds it all.
-function request(ip, port, method, urlPath, { headers = {}, body, connectTimeout = CONNECT_TIMEOUT_MS, timeout } = {}) {
+// (pi-bay commands, pico-bay firmware installs) can take minutes. `timeout` bounds it all,
+// and `signal` ends it. An error says whether the connection was made (`connected`): a request
+// that never connected never reached the server, so it is safe to send again.
+function request(ip, port, method, urlPath, { headers = {}, body, connectTimeout = CONNECT_TIMEOUT_MS, timeout, signal } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: ip, port, method, path: urlPath, headers }, res => {
+    let connected = false;
+    const fail = error => { error.connected = connected; reject(error); };
+    const req = http.request({ host: ip, port, method, path: urlPath, headers, signal }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
-      res.on('error', reject);
+      res.on('error', fail);
     });
-    req.on('error', reject);
+    req.on('error', fail);
     req.on('socket', socket => {
       if (socket.connecting) {
         const timer = setTimeout(() => req.destroy(new Error('connection timed out')), connectTimeout);
-        socket.once('connect', () => clearTimeout(timer));
+        socket.once('connect', () => { connected = true; clearTimeout(timer); });
         socket.once('close', () => clearTimeout(timer));
-      }
+      } else connected = true;
     });
     if (timeout) req.setTimeout(timeout, () => req.destroy(new Error('timed out')));
     req.end(body);
@@ -409,6 +415,9 @@ function protocolHeaders(msg, negotiated) {
 }
 
 const isRequest = msg => msg && msg.id !== undefined && msg.id !== null;
+// Marks a reply for a request that never reached its server (no connection), so it may be sent
+// again once the server is found. A symbol, so it never reaches the client.
+const UNREACHED = Symbol('unreached');
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const toolReply = (id, value) => ({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }], structuredContent: value } });
 
@@ -523,12 +532,24 @@ function createProxy({ target = null, host = null, port = null, configFile }, wr
       ...protocolHeaders(msg, server.negotiated),
     };
     if (server.session) headers['Mcp-Session-Id'] = server.session;
+    // While a request waits for its answer, the server is asked /hello every WATCH_MS; when it
+    // misses two in a row (powered off, off the network) the request ends instead of waiting forever.
+    const watch = new AbortController();
+    let misses = 0;
+    const watchdog = isRequest(msg) && setInterval(async () => {
+      misses = (await hello(server.ip, server.port)) ? 0 : misses + 1;
+      if (misses >= 2) watch.abort();
+    }, WATCH_MS);
     let res;
     try {
-      res = await request(server.ip, server.port, 'POST', '/mcp', { headers, body: JSON.stringify(msg) });
+      res = await request(server.ip, server.port, 'POST', '/mcp', { headers, body: JSON.stringify(msg), signal: watch.signal });
     } catch (error) {
-      return isRequest(msg) ? [rpcError(msg.id, -32000, 'Cannot reach ' + t + ' on ' + label(t, server) + ': ' + String(error.message || error))] : [];
-    }
+      if (!isRequest(msg)) return [];
+      if (watch.signal.aborted) return [rpcError(msg.id, -32000, t + ' on ' + label(t, server) + ' stopped answering during the call. ' + RESCAN_HINT)];
+      const reply = rpcError(msg.id, -32000, 'Cannot reach ' + t + ' on ' + label(t, server) + ': ' + String(error.message || error) + '. ' + RESCAN_HINT);
+      if (!error.connected) reply[UNREACHED] = true;
+      return [reply];
+    } finally { clearInterval(watchdog); }
     if (res.status === 202) return [];
     if (msg.method === 'initialize' && res.status === 200) {
       if (res.headers['mcp-session-id']) server.session = String(res.headers['mcp-session-id']);
@@ -665,7 +686,14 @@ function createProxy({ target = null, host = null, port = null, configFile }, wr
     }
     const spec = TARGETS[t];
     const run = async (server, m) => {
-      const replies = await send(server, m);
+      let replies = await send(server, m);
+      if (replies[0] && replies[0][UNREACHED]) {
+        // It never got the call: search again (a Pi given a new address finds its saved key on
+        // the new one), then send it once more to the server with the same key.
+        await scan();
+        const found = kinds[t].servers.find(s => s.api_key === server.api_key);
+        if (found) { server = found; replies = await send(found, m); }
+      }
       return name === spec.uiTool ? replies.map(r => openUiLocally(server, r)) : replies;
     };
     if (kind.servers.length < 2) return run(kind.servers[0], msg);

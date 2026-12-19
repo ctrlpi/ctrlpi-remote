@@ -50,6 +50,7 @@ async function fake(service, { key = DEFAULT, off = false, port = 0 } = {}) {
       res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
       res.end(JSON.stringify(obj));
     };
+    if (req.url === '/hello' && state.helloDown) { req.socket.destroy(); return; }
     if (req.url === '/hello') return send(200, { service, key: state.key !== DEFAULT });
     if (req.url === '/remote-config') {
       if (req.headers['api-key'] !== state.key) return send(403, { error: 'Invalid or missing Api-Key header' });
@@ -97,11 +98,12 @@ async function fake(service, { key = DEFAULT, off = false, port = 0 } = {}) {
         const ui = { url: state.uiUrl || 'http://' + req.headers.host, opened: false, message: 'The browser was not opened.' };
         return send(200, { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(ui) }], structuredContent: ui } });
       }
-      return send(200, { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify({ service, port: server.address().port, args }) }] } });
+      return send(200, { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify({ service, port: boundPort, args }) }] } });
     }
     return send(200, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } });
   });
   await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+  const boundPort = server.address().port;
   return {
     server, state, port: server.address().port,
     expire() { state.sessions.clear(); },
@@ -322,6 +324,50 @@ describe('keys and discovery', () => {
       assert.deepEqual(stranger.state.keysSeen, []);
       await again.close();
     } finally { await moved.close(); await stranger.close(); }
+  });
+
+  test('a server that moves during a session is found again and the call is sent once more', async () => {
+    const first = await fake('pi-bay', { key: 'pi-key' });
+    const dir = newConfigDir();
+    fs.writeFileSync(path.join(dir, 'remote-config.json'), JSON.stringify({ 'pi-bay': [{ ip: '127.0.0.1', port: first.port, api_key: 'pi-key' }] }));
+    const port2 = await deadPort();
+    const r = remote(['pi-bay', '--config', dir], [port2]);
+    let second;
+    try {
+      await r.request(initialize(1));
+      assert.equal(toolText(await r.request(call(2, 'pi_thing'))).port, first.port);
+      await first.close();
+      second = await fake('pi-bay', { key: 'pi-key', port: port2 });
+      const reply = await r.request(call(3, 'pi_thing', { n: 1 }));
+      assert.equal(toolText(reply).port, port2, 'sent again to the new address');
+      assert.deepEqual(second.state.calls.map(c => c.arguments), [{ n: 1 }], 'once');
+      assert.deepEqual(readConfig(dir)['pi-bay'].map(e => [e.port, e.api_key]), [[port2, 'pi-key']]);
+      await second.close();
+      const gone = await r.request(call(4, 'pi_thing'));
+      assert.match(gone.error.message, /Cannot reach pi-bay|not connected to a pi-bay server/);
+      assert.match(gone.error.message, /remote_rescan/);
+      await r.close();
+    } finally { await first.close().catch(() => {}); if (second) await second.close().catch(() => {}); }
+  });
+
+  test('a call ends when its server stops answering /hello, and is not sent again', async () => {
+    const f = await fake('pico-bay');
+    const r = remote(['pico-bay', '--config', newConfigDir()], [f.port], { CTRLPI_REMOTE_WATCH_MS: '150' });
+    try {
+      await r.request(initialize(1));
+      assert.ok((await r.request(call(2, 'pico_thing'))).result);
+      const pending = r.request(call(3, 'pico_thing', { ms: 4000 }));
+      await sleep(100);
+      f.state.helloDown = true;
+      const started = Date.now();
+      const reply = await pending;
+      assert.ok(Date.now() - started < 2500, 'ended by the watch, not the answer');
+      assert.match(reply.error.message, /stopped answering during the call/);
+      assert.equal(f.state.calls.length, 2, 'not sent again');
+      f.state.helloDown = false;
+      assert.ok((await r.request(call(4, 'pico_thing'))).result, 'long calls to a live server still work');
+      await r.close();
+    } finally { await f.close(); }
   });
 
   test('ctrlpi-mcp: only the first server found is claimed', async () => {
